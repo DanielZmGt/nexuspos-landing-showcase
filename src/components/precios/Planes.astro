@@ -1,0 +1,181 @@
+---
+import { PLANES, TIERS, MODULOS } from "@/lib/catalogo"
+
+// Las tarjetas se arman desde src/lib/catalogo.ts, que transcribe los tiers que
+// define el propio POS. NO escribir aquí la lista de módulos por plan: el copy ya
+// divergió una vez del producto (Pro prometía CFDI, crédito, puntos y móvil, que
+// son de Enterprise).
+// [showcase] src/lib/catalogo.ts (precios y tiers reales) no se incluye.
+//
+// El pago va por Stripe Checkout: el botón llama POST /api-op/checkout {producto}
+// (proxy al operador) y redirige a la URL de pago. Ya no hay Payment Links fijos.
+const nombreModulo = new Map(MODULOS.map((m) => [m.clave, m.nombre]))
+
+// Cada plan lista los módulos que SUMA respecto del anterior, para que la
+// tarjeta se lea como una escalera y no repita lo ya dicho arriba.
+const previos: Record<string, string[]> = {
+  basico: [],
+  pro: TIERS.basico,
+  enterprise: TIERS.pro,
+}
+
+const tiers = PLANES.map((plan) => ({
+  ...plan,
+  modulos: TIERS[plan.clave]
+    .filter((clave) => !previos[plan.clave].includes(clave))
+    .map((clave) => nombreModulo.get(clave)!),
+  cta: "Comprar licencia",
+  note:
+    plan.clave === "enterprise"
+      ? "¿Dudas? Escríbenos a ventas@example.com"
+      : undefined,
+}))
+---
+
+<!-- Sin <section> ni encabezado: los pone la página que compone este bloque.
+     El <script> de checkout vive AQUI, no en la página, porque engancha los
+     a[data-producto] que este componente pinta. Regla del proyecto: ningún otro
+     componente pinta un a[data-producto]; quien necesite un botón de compra
+     importa este componente. -->
+<div>
+    <!-- Sin tarjetas idénticas con sombra: tres columnas separadas por hairlines,
+         y el plan recomendado invierte a la banda navy del POS. -->
+    <div class="mt-16 grid gap-px overflow-hidden rounded-xl border border-rule bg-rule lg:grid-cols-3">
+      {
+        tiers.map((tier) => (
+          <div
+            class:list={[
+              "relative flex flex-col p-7 sm:p-8",
+              tier.destacado ? "bg-band text-band-foreground" : "bg-card",
+            ]}
+          >
+            <div class="flex items-baseline justify-between gap-3">
+              <h3 class="font-mono text-sm font-semibold tracking-widest uppercase">
+                {tier.nombre}
+              </h3>
+              {tier.destacado && (
+                <span class="overline rounded-full bg-brand-teal-cta px-2.5 py-1 text-brand-teal-cta-foreground">
+                  Más popular
+                </span>
+              )}
+            </div>
+
+            {/* El precio se lee como el total de un ticket: mono, tabular, grande. */}
+            <p class="mt-7 flex items-baseline gap-1">
+              <span
+                class:list={[
+                  "font-mono text-2xl font-medium",
+                  tier.destacado ? "text-band-muted" : "text-muted-foreground",
+                ]}
+              >
+                $
+              </span>
+              <span class="tnum font-mono text-[2.75rem] leading-none font-bold tracking-tight">
+                {tier.precio}
+              </span>
+            </p>
+            <p
+              class:list={[
+                "mt-2 font-mono text-xs tracking-wider uppercase",
+                tier.destacado ? "text-band-muted" : "text-muted-foreground",
+              ]}
+            >
+              MXN · pago único
+            </p>
+
+            <p
+              class:list={[
+                "mt-6 text-sm",
+                tier.destacado ? "text-band-muted" : "text-muted-foreground",
+              ]}
+            >
+              {tier.descripcion}
+            </p>
+
+            {/* Lista tipo ticket: cada línea separada por su propio hairline. */}
+            <ul
+              class:list={[
+                "mt-7 flex-1 divide-y text-sm",
+                tier.destacado ? "divide-band-rule" : "divide-rule",
+              ]}
+            >
+              {[...tier.incluye, ...tier.modulos].map((feature) => (
+                <li class="flex items-start gap-3 py-2.5">
+                  <span
+                    class:list={[
+                      "mt-[0.4rem] size-1.5 shrink-0",
+                      tier.destacado ? "bg-brand-teal-cta" : "bg-primary",
+                    ]}
+                    aria-hidden="true"
+                  />
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div class="mt-8">
+              <a
+                href="#pricing"
+                data-producto={tier.producto}
+                class:list={[
+                  "keycap keycap-press h-11 w-full cursor-pointer text-sm aria-disabled:pointer-events-none aria-disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                  tier.destacado
+                    ? "border-transparent bg-brand-teal-cta text-brand-teal-cta-foreground shadow-[0_2px_0_rgb(0_0_0_/_0.45)] focus-visible:ring-offset-band"
+                    : "focus-visible:ring-offset-card",
+                ]}
+              >
+                {tier.cta}
+              </a>
+              {tier.note && (
+                <p class="mt-3 text-center text-xs text-muted-foreground">{tier.note}</p>
+              )}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <p class="mt-8 max-w-3xl text-sm text-muted-foreground">
+      Precios en pesos mexicanos (MXN), pago único. Pagas con tarjeta o en efectivo en OXXO.
+      ¿Aún no decides? <a
+        href="/descargar"
+        class="link-wipe font-medium text-foreground focus-visible:outline-none">Prueba 7 días gratis</a
+      >.
+    </p>
+</div>
+
+<script>
+  // Un solo módulo (deferred) engancha TODOS los botones data-producto de la página.
+  // El Asistente IA NO usa este camino: se contrata desde /cuenta, porque necesita
+  // sesión y equipo vinculado. POST /api-op/checkout → redirige a Stripe.
+  document
+    .querySelectorAll<HTMLAnchorElement>("a[data-producto]")
+    .forEach((btn) => {
+      btn.addEventListener("click", async (e) => {
+        e.preventDefault();
+        if (btn.getAttribute("aria-disabled") === "true") return;
+        const original = btn.textContent;
+        btn.textContent = "Redirigiendo…";
+        btn.setAttribute("aria-disabled", "true");
+        try {
+          const r = await fetch("/api-op/checkout", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ producto: btn.dataset.producto }),
+          });
+          const data = await r.json().catch(() => null);
+          if (data?.ok && data.url) {
+            window.location.href = data.url;
+            return;
+          }
+          alert(data?.error ?? "No se pudo iniciar el pago. Intenta de nuevo.");
+        } catch {
+          alert(
+            "No se pudo iniciar el pago. Revisa tu conexión e intenta de nuevo.",
+          );
+        }
+        btn.textContent = original;
+        btn.removeAttribute("aria-disabled");
+      });
+    });
+</script>

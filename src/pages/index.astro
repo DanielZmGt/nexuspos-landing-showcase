@@ -1,0 +1,73 @@
+---
+import Layout from "@/layouts/Layout.astro"
+import Navbar from "@/components/Navbar.astro"
+import Footer from "@/components/Footer.astro"
+import Hero from "@/components/sections/Hero.astro"
+import GirosTira from "@/components/resumen/GirosTira.astro"
+import Features from "@/components/sections/Features.astro"
+import PreciosLinea from "@/components/resumen/PreciosLinea.astro"
+import MovilGancho from "@/components/resumen/MovilGancho.astro"
+import AsistenteGancho from "@/components/resumen/AsistenteGancho.astro"
+import FAQ from "@/components/sections/FAQ.astro"
+import ChatWidget from "@/components/ChatWidget"
+import { aplicacion, preguntasFrecuentes } from "@/lib/datos-estructurados"
+import { PREGUNTAS } from "@/lib/faq"
+
+// La portada es un ESCAPARATE: resume y manda a la página que desarrolla cada
+// tema. No repite las tarjetas de /precios ni los cinco pasos del asistente,
+// porque mantener el mismo copy en dos páginas es como el sitio ya divergió una
+// vez del producto.
+//
+// Lightbox NO se monta aquí: ya no hay capturas ampliables en la portada, viven
+// en /producto.
+---
+
+<Layout datosEstructurados={[aplicacion(), preguntasFrecuentes(PREGUNTAS)]}>
+  <Navbar />
+  <main>
+    <Hero />
+    <GirosTira />
+    <Features />
+    <MovilGancho />
+    <PreciosLinea />
+    <AsistenteGancho />
+    <FAQ />
+
+    <section class="border-t border-rule">
+      <div class="container mx-auto px-4 py-section-tight sm:px-6">
+        <div class="max-w-2xl">
+          <h2 class="text-h2 font-extrabold">Pruébalo 7 días, sin tarjeta.</h2>
+          <p class="mt-5 text-lead text-muted-foreground">
+            Descargas un archivo pequeño, instalas y activas tu prueba dentro del programa.
+          </p>
+          <a
+            href="/descargar"
+            data-nx-evento="cta_home_descargar"
+            class="keycap keycap-press mt-9 inline-flex h-12 px-7 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            style="background: var(--primary); color: var(--primary-foreground); border-color: color-mix(in srgb, var(--primary) 72%, #000); box-shadow: 0 2px 0 color-mix(in srgb, var(--primary) 72%, #000);"
+          >
+            Descargar Nexus POS
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <Footer />
+  <ChatWidget client:only="react" />
+</Layout>
+
+<script>
+  // Analítica propia sin cookies: window.nxTrack lo define Layout.astro. El evento
+  // distingue al visitante que sale de la portada hacia la descarga del que llega
+  // a /descargar por el menú. No renombrar los eventos existentes (pageview, demo,
+  // descarga): hay histórico acumulado con esos nombres.
+  document
+    .querySelector<HTMLAnchorElement>('a[data-nx-evento="cta_home_descargar"]')
+    ?.addEventListener("click", () => {
+      try {
+        ;(window as unknown as { nxTrack?: (e: string) => void }).nxTrack?.(
+          "cta_home_descargar",
+        )
+      } catch {}
+    })
+</script>

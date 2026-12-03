@@ -1,0 +1,152 @@
+---
+import "../styles/global.css"
+import { organizacion, sitioWeb } from "@/lib/datos-estructurados"
+import { VERIFICACION_GOOGLE, esPrivada, urlAbsoluta, urlCanonica } from "@/lib/seo"
+import Analytics from "@vercel/analytics/astro"
+
+interface Props {
+  title?: string
+  description?: string
+  /**
+   * JSON-LD propio de la página, que se suma a Organization y WebSite. Cada
+   * página pasa lo que describe su contenido visible y nada más: ver
+   * src/lib/datos-estructurados.ts.
+   */
+  datosEstructurados?: Record<string, unknown>[]
+  /**
+   * Política de referrer propia de la página. La usa /claim-pos, cuya URL llega
+   * con el código de equipo (una credencial): con "strict-origin" ninguna
+   * navegación ni petición que salga de ella lleva más que el origen, ni siquiera
+   * en la ventana antes de que la isla de React lo quite de la barra.
+   */
+  politicaReferrer?: "strict-origin" | "no-referrer"
+}
+
+const {
+  title = "Nexus POS: punto de venta para PYMEs que funciona sin internet",
+  description = "Sistema de punto de venta para refaccionarias, abarrotes, ferreterías y más. Factura CFDI 4.0, instalación en 3 minutos sobre Windows y operación 100% offline. Sin renta mensual.",
+  datosEstructurados = [],
+  politicaReferrer,
+} = Astro.props
+
+// El origen sale de src/lib/seo.ts, que lo toma del mismo lugar que auth. Ver
+// ahí por qué es www y no el apex. La diagonal final la normaliza urlCanonica,
+// que es la misma función que arma el sitemap: así no pueden discrepar.
+const canonical = urlCanonica(Astro.url.pathname)
+const imagenAlCompartir = urlAbsoluta("/og-image.png")
+const altImagen =
+  "Logotipo de Nexus POS sobre fondo azul oscuro, con el lema «Tus ventas sin complicaciones… y punto.»"
+
+// Ninguna página declara su propio noindex: se deduce de la ruta contra la lista
+// de src/lib/seo.ts. Así una página de trámite nueva no se cuela al índice por
+// olvido, y el sitemap y el <head> no pueden contradecirse.
+const noIndexar = esPrivada(Astro.url.pathname)
+
+// max-image-preview:large es lo que permite que Google muestre la captura grande
+// en vez de una miniatura; max-snippet:-1 quita el recorte del extracto.
+const robots = noIndexar
+  ? "noindex, follow"
+  : "index, follow, max-image-preview:large, max-snippet:-1"
+
+// El grafo se declara una sola vez por página, con Organization y WebSite como
+// nodos con @id a los que el resto se refiere en vez de repetirlos.
+const grafo = {
+  "@context": "https://schema.org",
+  "@graph": [organizacion(), sitioWeb(), ...datosEstructurados],
+}
+// `</` escapado: dentro de un <script> cerraría la etiqueta antes de tiempo.
+const grafoJson = JSON.stringify(grafo).replace(/</g, "\\u003c")
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    {politicaReferrer && <meta name="referrer" content={politicaReferrer} />}
+    <script is:inline>
+      // Aplica el tema antes de pintar para evitar parpadeo (FOUC).
+      (function () {
+        try {
+          var q = new URLSearchParams(location.search).get("theme");
+          if (q === "dark" || q === "light") localStorage.setItem("theme", q);
+          var stored = localStorage.getItem("theme");
+          var dark = stored
+            ? stored === "dark"
+            : matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.classList.toggle("dark", dark);
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="/nexus-mark.png" />
+    <link rel="apple-touch-icon" href="/nexus-mark.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="generator" content={Astro.generator} />
+    <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
+    <!-- Propiedad de Search Console. No quitar: Google revalida y sin la
+         etiqueta se cae la propiedad. Ver src/lib/seo.ts. -->
+    <meta name="google-site-verification" content={VERIFICACION_GOOGLE} />
+    <link rel="canonical" href={canonical} />
+
+    <!-- Cómo se ve el enlace cuando alguien lo pega en WhatsApp, Facebook o
+         Slack. og:image es absoluta a fuerza: las redes no resuelven rutas
+         relativas, y una imagen rota deja la tarjeta como un renglón de texto. -->
+    <meta property="og:site_name" content="Nexus POS" />
+    <meta property="og:locale" content="es_MX" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={imagenAlCompartir} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={altImagen} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imagenAlCompartir} />
+    <meta name="twitter:image:alt" content={altImagen} />
+
+    <script type="application/ld+json" is:inline set:html={grafoJson} />
+    <title>{title}</title>
+    <!-- Vercel Web Analytics -->
+    <Analytics />
+  </head>
+  <body class="min-h-screen bg-background text-foreground antialiased">
+    <slot />
+    <script is:inline>
+      // Analítica propia, sin cookies ni terceros: un id efímero por sesión y un
+      // beacon a /api/track. window.nxTrack(evento) lo usan los formularios al convertir.
+      (function () {
+        try {
+          var K = "nx_sid";
+          var sid = sessionStorage.getItem(K);
+          if (!sid) { sid = (Math.random().toString(36).slice(2) + Date.now().toString(36)); sessionStorage.setItem(K, sid); }
+          var u = new URL(location.href);
+          // Ningún evento lleva query ni fragmento: ahí viajan credenciales (el
+          // código de equipo de /claim-pos) y tokens. /api/track lo vuelve a quitar.
+          function sinQuery(s) {
+            try { var r = new URL(s); return r.origin + r.pathname; } catch (e) { return ""; }
+          }
+          function send(evento, meta) {
+            var body = JSON.stringify({
+              evento: evento, session: sid, path: location.pathname,
+              referrer: sinQuery(document.referrer || ""),
+              utm_source: u.searchParams.get("utm_source") || "",
+              utm_medium: u.searchParams.get("utm_medium") || "",
+              utm_campaign: u.searchParams.get("utm_campaign") || "",
+              meta: meta || {},
+            });
+            try { navigator.sendBeacon("/api/track", new Blob([body], { type: "application/json" })); }
+            catch (e) { fetch("/api/track", { method: "POST", headers: { "content-type": "application/json" }, body: body, keepalive: true }); }
+          }
+          window.nxTrack = send;
+          send("pageview");
+        } catch (e) { /* la analítica nunca rompe la página */ }
+      })();
+    </script>
+  </body>
+</html>
